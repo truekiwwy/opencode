@@ -22450,6 +22450,84 @@
               "additionalProperties": false
             }
           },
+          "providers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "package": {
+                      "type": "string"
+                    },
+                    "settings": {
+                      "type": "object",
+                      "properties": {
+                        "baseURL": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["baseURL"],
+                      "additionalProperties": false
+                    },
+                    "discovery": {
+                      "type": "object",
+                      "properties": {
+                        "format": {
+                          "$ref": "#/components/schemas/Config.Provider.DiscoveryFormat"
+                        },
+                        "path": {
+                          "type": "string",
+                          "pattern": "^\\/(?![/\\\\])[^\\\\\\s]*$",
+                          "description": "The model list's URL path on the host of `settings.baseURL`, such as `/v1/models`. It isn't appended to the base URL's path. Defaults to the base URL's path plus `/models`, or for `litellm` that path without a trailing `/v1` plus `/v1/model/info`."
+                        }
+                      },
+                      "required": ["format"],
+                      "additionalProperties": false
+                    },
+                    "models": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "limit": {
+                            "type": "object",
+                            "properties": {
+                              "context": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["context"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["settings"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Providers to add or point at another URL. `null` removes the provider's entry."
+          },
           "experimental": {
             "type": "object",
             "properties": {

@@ -15,7 +15,7 @@ import {
   type LocationRef,
 } from "@opencode/client"
 import { openUrl } from "@opencode/util/open"
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useNewDesigns } from "../config"
 import { useClipboard } from "../context/clipboard"
@@ -41,6 +41,7 @@ import { useToast } from "../ui/toast"
 import { Spinner } from "./spinner"
 import { errorMessage } from "../util/error"
 import { Locale } from "../util/locale"
+import { addProvider, normalizeBaseURL, PROVIDER_KINDS, type ProviderInput } from "../util/custom-provider"
 import {
   formInitialValues,
   formLabel,
@@ -78,6 +79,7 @@ type ConnectChoice = { integration: IntegrationInfo; method: ConnectMethod }
 type IntegrationAttempt = IntegrationOauthConnectOutput["data"]
 type CommandAttempt = IntegrationCommandConnectOutput["data"]
 type OnIntegrationConnected = (integrationID?: string) => void
+const ADD_PROVIDER = "add-provider"
 const CANCELLED = Symbol("cancelled")
 const CUSTOM = Symbol("custom")
 const OPEN = Symbol("open")
@@ -162,7 +164,7 @@ export function DialogIntegration(
   })
 
   const options = createMemo(() => {
-    return integrations().map((integration) => {
+    const rows = integrations().map((integration) => {
       const members = integrationMembers(integration, list())
       const choices = connectChoices(members)
       const credentials = members.flatMap(credentialConnections)
@@ -196,6 +198,17 @@ export function DialogIntegration(
         },
       }
     })
+    if (props.integrationID !== undefined) return rows
+    return [
+      ...rows,
+      {
+        title: "Custom URL or local server",
+        value: ADD_PROVIDER,
+        searchText: PROVIDER_KINDS.map((kind) => `${kind.id} ${kind.name}`).join(" "),
+        category: "Custom",
+        onSelect: () => selectProviderKind(location, dialog, props.onConnected),
+      },
+    ]
   })
 
   return (
@@ -213,6 +226,108 @@ export function DialogIntegration(
         </box>
       }
     />
+  )
+}
+
+function selectProviderKind(
+  location: LocationRef,
+  dialog: ReturnType<typeof useDialog>,
+  onConnected?: OnIntegrationConnected,
+) {
+  dialog.replace(() => (
+    <DialogSelect
+      title="Add a provider"
+      options={PROVIDER_KINDS.map((kind) => ({
+        title: kind.name,
+        value: kind.id,
+        description: kind.hint,
+        onSelect: () => dialog.replace(() => <AddProvider kind={kind} location={location} onConnected={onConnected} />),
+      }))}
+    />
+  ))
+}
+
+function AddProvider(props: {
+  kind: ProviderInput["kind"]
+  location: LocationRef
+  onConnected?: OnIntegrationConnected
+}) {
+  const data = useData()
+  const dialog = useDialog()
+  const client = useClient()
+  const toast = useToast()
+  const theme = useTheme().surface("dialog")
+  const [step, setStep] = createSignal<"url" | "name" | "key">("url")
+  const [baseURL, setBaseURL] = createSignal("")
+  const [name, setName] = createSignal<string>(props.kind.name)
+  const [error, setError] = createSignal<string>()
+  const [busy, setBusy] = createSignal(false)
+  const description = () => (
+    <Show when={error()}>{(value) => <text fg={theme.text.feedback.error.base}>{value()}</text>}</Show>
+  )
+
+  const save = (key: string) => {
+    setError(undefined)
+    setBusy(true)
+    void addProvider(client.api, props.location, {
+      kind: props.kind,
+      baseURL: baseURL(),
+      name: name(),
+      key: key.trim() || undefined,
+    })
+      .then(async (id) => {
+        await syncCatalog(props.location, data)
+        toast.show({ variant: "success", message: `Added ${name()}` })
+        // The model picker waits for the server's models to be discovered.
+        if (props.onConnected) return props.onConnected(id)
+        dialog.clear()
+      })
+      .catch((cause) => {
+        setBusy(false)
+        setError(errorMessage(cause))
+      })
+  }
+
+  return (
+    <Switch>
+      <Match when={step() === "url"}>
+        <DialogPrompt
+          title={`${props.kind.name}: base URL`}
+          placeholder="https://example.com/v1"
+          value={baseURL() || props.kind.baseURL}
+          description={description}
+          onConfirm={(value) => {
+            const url = normalizeBaseURL(value)
+            if (!url) return setError("Enter an http:// or https:// URL without credentials or a query")
+            setError(undefined)
+            setBaseURL(url)
+            setStep(props.kind.id === "custom" ? "name" : "key")
+          }}
+        />
+      </Match>
+      <Match when={step() === "name"}>
+        <DialogPrompt
+          title="Provider name"
+          placeholder="Name"
+          value={URL.parse(baseURL())?.host}
+          onConfirm={(value) => {
+            if (!value.trim()) return
+            setName(value.trim())
+            setStep("key")
+          }}
+        />
+      </Match>
+      <Match when={step() === "key"}>
+        <DialogPrompt
+          title={`${name()}: API key`}
+          placeholder="Leave empty if the server needs none"
+          description={description}
+          busy={busy()}
+          busyText="Adding provider…"
+          onConfirm={save}
+        />
+      </Match>
+    </Switch>
   )
 }
 

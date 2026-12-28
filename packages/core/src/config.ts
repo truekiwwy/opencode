@@ -669,8 +669,24 @@ function applyPatch(text: string, patch: Patch) {
         withShell,
       )
     : withShell
-  if (patch.experimental?.mcp_apps === undefined) return withAgents
-  return editConfigJson(withAgents, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
+  const withProviders = Object.entries(patch.providers ?? {}).reduce(applyProviderPatch, withAgents)
+  if (patch.experimental?.mcp_apps === undefined) return withProviders
+  return editConfigJson(withProviders, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
+}
+
+// Edits each field in place, so an entry keeps the settings and models the patch doesn't name.
+function applyProviderPatch(text: string, [id, provider]: [string, NonNullable<Patch["providers"]>[string]]) {
+  if (!provider) return editConfigJson(text, ["providers", id], undefined)
+  const { settings, models, ...fields } = provider
+  return [
+    ...Object.entries(fields).map(([key, value]) => ({ path: [key], value })),
+    { path: ["settings", "baseURL"], value: settings.baseURL },
+    ...Object.entries(models ?? {}).map(([model, value]) => ({ path: ["models", model], value })),
+  ].reduce(
+    (current, edit) =>
+      edit.value === undefined ? current : editConfigJson(current, ["providers", id, ...edit.path], edit.value),
+    text,
+  )
 }
 
 function applyAgentModelPatch(text: string, id: string, model: string | null) {

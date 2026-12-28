@@ -15110,6 +15110,36 @@ pub struct ExperimentalConfigUpdateInputAgentsValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalConfigUpdateInputProvidersValueSettings {
+    #[serde(rename = "baseURL")]
+    pub base_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalConfigUpdateInputProvidersValueModelsValueLimit {
+    pub context: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalConfigUpdateInputProvidersValueModelsValue {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<ExperimentalConfigUpdateInputProvidersValueModelsValueLimit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalConfigUpdateInputProvidersValue {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+    pub settings: ExperimentalConfigUpdateInputProvidersValueSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discovery: Option<ConfigEntryDocumentInfoProvidersValueDiscovery>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<IndexMap<String, ExperimentalConfigUpdateInputProvidersValueModelsValue>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ExperimentalConfigUpdateInputExperimental {
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub mcp_apps: Option<Option<bool>>,
@@ -15120,6 +15150,7 @@ pub struct ExperimentalConfigUpdateInputExperimental {
 pub struct ExperimentalConfigUpdateInput {
     pub shell: Option<Option<String>>,
     pub agents: Option<IndexMap<String, ExperimentalConfigUpdateInputAgentsValue>>,
+    pub providers: Option<IndexMap<String, Option<ExperimentalConfigUpdateInputProvidersValue>>>,
     pub experimental: Option<ExperimentalConfigUpdateInputExperimental>,
 }
 

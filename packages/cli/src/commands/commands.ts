@@ -346,6 +346,39 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         }),
       ],
     }),
+    Spec.make("provider", {
+      description: "Manage custom and local model providers",
+      commands: [
+        Spec.make("add", {
+          description: "Add an OpenAI-compatible URL or a local model server to the global configuration",
+          globalFlags: ServerFlags,
+          params: {
+            url: Argument.String("url").pipe(
+              Argument.withDescription("Base URL, such as http://127.0.0.1:8080/v1"),
+              Argument.optional,
+            ),
+            type: Flag.Literals("type", ["custom", "ollama", "lmstudio", "llamacpp", "vllm"]).pipe(
+              Flag.withDescription("Kind of server (default: custom when a URL is given)"),
+              Flag.optional,
+            ),
+            name: Flag.String("name").pipe(
+              Flag.withDescription("Name of a custom provider (default: the URL's host)"),
+              Flag.optional,
+            ),
+            model: Flag.String("model").pipe(
+              Flag.withDescription("Model ID, for servers without a model list"),
+              Flag.optional,
+            ),
+            context: Flag.Int("context").pipe(Flag.withDescription("Context size of --model in tokens"), Flag.optional),
+          },
+        }),
+        Spec.make("remove", {
+          description: "Remove a provider and its saved keys from the global configuration",
+          globalFlags: ServerFlags,
+          params: { id: Argument.String("id").pipe(Argument.withDescription("Provider ID")) },
+        }),
+      ],
+    }),
     Spec.make("models", {
       description: "List all available models",
       globalFlags: ServerFlags,

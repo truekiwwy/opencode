@@ -235,6 +235,21 @@ describe("GatewayDiscoveryPlugin", () => {
     }),
   )
 
+  it.live("uses the context size a local server adds to its OpenAI-style list", () =>
+    Effect.gen(function* () {
+      const acmeGateway = yield* gateway
+      acmeGateway.state.list = [
+        { id: "llama", context_length: 8192 },
+        { id: "vllm", max_model_len: 65_536 },
+      ]
+      yield* configure({ providers: { "acme-ai": acme(acmeGateway.origin) } })
+      yield* install()
+
+      expect((yield* discovered("llama"))?.limit.context).toBe(8192)
+      expect((yield* discovered("vllm"))?.limit.context).toBe(65_536)
+    }),
+  )
+
   it.live("fills an identity's token into a header that names it instead of the bearer token", () =>
     Effect.gen(function* () {
       const acmeGateway = yield* gateway

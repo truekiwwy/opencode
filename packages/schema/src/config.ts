@@ -129,9 +129,23 @@ const AgentPatch = Schema.Struct({
   model: Schema.NullOr(ConfigModel.Short).pipe(optional),
 })
 
+const ProviderPatch = Schema.Struct({
+  name: Schema.String.pipe(optional),
+  package: Schema.String.pipe(optional),
+  settings: Schema.Struct({ baseURL: Schema.String.check(Schema.isPattern(/^https?:\/\/[^\s]+$/)) }),
+  discovery: ConfigProvider.Discovery.pipe(optional),
+  models: Schema.Record(
+    Schema.NonEmptyString,
+    Schema.Struct({ limit: Schema.Struct({ context: Schema.Int }).pipe(optional) }),
+  ).pipe(optional),
+})
+
 export const Patch = Schema.Struct({
   shell: Schema.NullOr(Schema.String).pipe(optional),
   agents: Schema.Record(Schema.NonEmptyString, AgentPatch).pipe(optional),
+  providers: Schema.Record(Schema.NonEmptyString, Schema.NullOr(ProviderPatch))
+    .annotate({ description: "Providers to add or point at another URL. `null` removes the provider's entry." })
+    .pipe(optional),
   experimental: Schema.Struct({
     mcp_apps: Schema.NullOr(Schema.Boolean).pipe(optional),
   }).pipe(optional),

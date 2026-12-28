@@ -3365,6 +3365,21 @@ export interface ConfigApi<E = never> {
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly agents?: { readonly [x: string]: { readonly model?: string | null | undefined } } | undefined
+  readonly providers?:
+    | {
+        readonly [x: string]: {
+          readonly name?: string | undefined
+          readonly package?: string | undefined
+          readonly settings: { readonly baseURL: string }
+          readonly discovery?:
+            | { readonly format: "openai" | "openrouter" | "litellm"; readonly path?: string | undefined }
+            | undefined
+          readonly models?:
+            | { readonly [x: string]: { readonly limit?: { readonly context: number } | undefined } }
+            | undefined
+        } | null
+      }
+    | undefined
   readonly experimental?: { readonly mcp_apps?: boolean | null | undefined } | undefined
 }
 export type ExperimentalConfigUpdateOutput = void

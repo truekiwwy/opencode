@@ -5111,6 +5111,22 @@ declare module "opencode:plugin" {
           agents?: Record<string, {
             model?: ConfigModelShort | null
           }>
+          providers?: Record<string, {
+            name?: string
+            package?: string
+            settings: {
+              baseURL: string
+            }
+            discovery?: {
+              format: ConfigProviderDiscoveryFormat
+              path?: string
+            }
+            models?: Record<string, {
+              limit?: {
+                context: number
+              }
+            }>
+          } | null>
           experimental?: {
             mcp_apps?: boolean | null
           }

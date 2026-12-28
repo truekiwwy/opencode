@@ -57,7 +57,15 @@ const Price = Schema.optional(Schema.NullOr(Schema.String))
 const decodeRejection = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ error: Schema.Struct({ message: Schema.String }) })),
 )
-const decodeID = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.NonEmptyString }))
+// The OpenAI format has no context size, but llama-server adds `context_length` and vLLM `max_model_len`. They are
+// unknown here so that an unusual value never drops the model.
+const decodeOpenAI = Schema.decodeUnknownOption(
+  Schema.Struct({
+    id: Schema.NonEmptyString,
+    context_length: Schema.optional(Schema.Unknown),
+    max_model_len: Schema.optional(Schema.Unknown),
+  }),
+)
 const OpenAIPage = Schema.Struct({
   data: Schema.Array(Schema.Unknown),
   has_more: Schema.optional(Schema.NullOr(Schema.Boolean)),
@@ -378,8 +386,16 @@ export function fetchModels(
       get(url, OpenAIPage, cursor ? { after: cursor } : {}).pipe(
         Effect.map((page) => {
           const items = page.data
-            .flatMap((raw) => Option.toArray(decodeID(raw)))
-            .map((item): Listed => ({ id: item.id }))
+            .flatMap((raw) => Option.toArray(decodeOpenAI(raw)))
+            .map(
+              (item): Listed => ({
+                id: item.id,
+                ...limit(
+                  "context",
+                  [item.context_length, item.max_model_len].find((value) => typeof value === "number"),
+                ),
+              }),
+            )
           return { items, next: page.has_more ? (page.last_id ?? items.at(-1)?.id) : undefined }
         }),
       ),

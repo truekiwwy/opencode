@@ -127,7 +127,10 @@ it.live("sets and clears the global mcp_apps flag without replacing unrelated JS
 
     expect((yield* patch(true)).status).toBe(204)
     expect(yield* Effect.promise(() => fs.readFile(config, "utf8"))).toContain("// keep this comment")
-    expect((yield* readConfigDoc(server, config))?.info.experimental).toMatchObject({ subagent_depth: 2, mcp_apps: true })
+    expect((yield* readConfigDoc(server, config))?.info.experimental).toMatchObject({
+      subagent_depth: 2,
+      mcp_apps: true,
+    })
 
     expect((yield* patch(false)).status).toBe(204)
     expect((yield* readConfigDoc(server, config))?.info.experimental?.mcp_apps).toBe(false)
@@ -135,6 +138,56 @@ it.live("sets and clears the global mcp_apps flag without replacing unrelated JS
     expect((yield* patch(null)).status).toBe(204)
     expect(yield* Effect.promise(() => fs.readFile(config, "utf8"))).not.toContain("mcp_apps")
     expect((yield* readConfigDoc(server, config))?.info.experimental?.subagent_depth).toBe(2)
+  }),
+)
+
+it.live("adds, repoints and removes a provider without replacing its other settings", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-providers-")))
+    const global = path.join(tmp.path, "global")
+    const config = path.join(global, "opencode.jsonc")
+    yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
+    yield* Effect.promise(() =>
+      fs.writeFile(
+        config,
+        `{
+  // keep this comment
+  "providers": { "ollama": { "models": { "qwen3": { "name": "Qwen" } } } }
+}
+`,
+      ),
+    )
+    const server = yield* startServer(global)
+    const patch = (providers: unknown) =>
+      Effect.promise(() =>
+        fetch(new URL("/api/experimental/config", server.base), {
+          method: "PATCH",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify({ providers }),
+        }),
+      )
+
+    const box = {
+      name: "Box",
+      package: "@opencode/ai/providers/openai-compatible",
+      settings: { baseURL: "http://127.0.0.1:1/v1" },
+      discovery: { format: "openai" },
+      models: { "org/model": { limit: { context: 8192 } } },
+    }
+    expect((yield* patch({ ollama: { settings: { baseURL: "http://127.0.0.1:2/v1" } }, box })).status).toBe(204)
+    const added = (yield* readConfigDoc(server, config))?.info.providers
+    expect(added?.box).toMatchObject(box)
+    expect(added?.ollama).toMatchObject({
+      settings: { baseURL: "http://127.0.0.1:2/v1" },
+      models: { qwen3: { name: "Qwen" } },
+    })
+
+    expect((yield* patch({ box: { settings: { baseURL: "file:///etc/passwd" } } })).status).toBe(400)
+    expect((yield* patch({ box: null })).status).toBe(204)
+    const text = yield* Effect.promise(() => fs.readFile(config, "utf8"))
+    expect(text).toContain("// keep this comment")
+    expect(text).not.toContain("box")
+    expect((yield* readConfigDoc(server, config))?.info.providers?.ollama).toBeDefined()
   }),
 )
 

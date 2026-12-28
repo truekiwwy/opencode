@@ -470,7 +470,53 @@ type Account = {
   readonly experimental?: { readonly identity?: string }
 }
 
-async function renderIntegration(activeLocation?: LocationRef, form?: FormFields, initial?: Account[]) {
+test("adds a custom URL from the connect menu", async () => {
+  const fixture = await renderIntegration(undefined, undefined, undefined, true)
+
+  try {
+    await fixture.app.mockInput.typeText("llama")
+    await fixture.app.waitForFrame((frame) => frame.includes("Custom URL or local server") && !frame.includes("OpenAI"))
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Add a provider") && frame.includes("llama.cpp"))
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Custom URL: base URL"))
+    await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable)
+
+    await fixture.app.mockInput.typeText("box:8080")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Enter an http:// or https:// URL"))
+    const editor = fixture.app.renderer.currentFocusedEditor
+    if (!(editor instanceof TextareaRenderable)) throw new Error("expected focused URL prompt")
+    editor.setText("http://box:8080")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Provider name") && frame.includes("box:8080"))
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("box:8080: API key"))
+    fixture.app.mockInput.pressEnter()
+
+    await fixture.app.waitForFrame((frame) => frame.includes("Added box:8080"))
+    expect(fixture.requests).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/experimental/config",
+        body: {
+          providers: {
+            "box-8080": {
+              name: "box:8080",
+              package: "@opencode/ai/providers/openai-compatible",
+              settings: { baseURL: "http://box:8080/v1" },
+              discovery: { format: "openai" },
+            },
+          },
+        },
+      },
+    ])
+  } finally {
+    fixture.app.renderer.destroy()
+  }
+})
+
+async function renderIntegration(activeLocation?: LocationRef, form?: FormFields, initial?: Account[], menu?: boolean) {
   const events = createEventStream()
   const requests: Array<{ method: string; path: string; body?: unknown }> = []
   const locations: LocationRef[] = []
@@ -505,6 +551,11 @@ async function renderIntegration(activeLocation?: LocationRef, form?: FormFields
           },
         ],
       })
+    }
+
+    if (request.method === "PATCH" && url.pathname === "/api/experimental/config") {
+      requests.push({ method: request.method, path: url.pathname, body: await request.json() })
+      return new Response(null, { status: 204 })
     }
 
     if (request.method === "POST" && url.pathname === "/api/integration/openai/connect/key") {
@@ -584,7 +635,11 @@ async function renderIntegration(activeLocation?: LocationRef, form?: FormFields
       location.set(activeLocation)
       void data.location.integration
         .sync(activeLocation)
-        .then(() => dialog.replace(() => <DialogIntegration integrationID="openai" autoConnect />))
+        .then(() =>
+          dialog.replace(() =>
+            menu ? <DialogIntegration /> : <DialogIntegration integrationID="openai" autoConnect />,
+          ),
+        )
     })
     return null
   }
@@ -618,8 +673,10 @@ async function renderIntegration(activeLocation?: LocationRef, form?: FormFields
   app.renderer.start()
   // An identity's sign-in leaves nothing to add.
   const adds = !accounts.some((account) => account.experimental?.identity)
-  await app.waitForFrame(
-    (frame) => frame.includes("Add account") === adds && accounts.every((account) => frame.includes(account.label)),
+  await app.waitForFrame((frame) =>
+    menu
+      ? frame.includes("Connect an integration")
+      : frame.includes("Add account") === adds && accounts.every((account) => frame.includes(account.label)),
   )
   await app.waitFor(() => app.renderer.currentFocusedEditor instanceof InputRenderable)
 
