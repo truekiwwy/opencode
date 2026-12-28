@@ -1,3 +1,34 @@
+# opencode, version modifiée
+
+Version non officielle d'[opencode](https://github.com/anomalyco/opencode), avec les URL personnalisées et les serveurs de modèles locaux (Ollama, LM Studio, llama.cpp, vLLM) dans `/connect` et `opencode provider add`.
+
+## Installer et compiler (Windows, PowerShell)
+
+Il faut [Git](https://git-scm.com/downloads) et Bun 1.4.4 :
+
+```powershell
+iex "& {$(irm https://bun.sh/install.ps1)} -Version 1.4.4"
+```
+
+Rouvre le terminal, puis :
+
+```powershell
+git -c core.longpaths=true clone -c core.longpaths=true --depth 1 -b custom-providers https://github.com/truekiwwy/opencode.git opencode-custom
+cd opencode-custom
+bun install --frozen-lockfile
+cd packages\cli
+$env:OPENCODE_CHANNEL="local"
+bun run build --single --skip-install --skip-web-ui
+New-Item -ItemType Directory -Force "$HOME\.local\bin" | Out-Null
+Copy-Item dist\cli-windows-x64\bin\opencode.exe "$HOME\.local\bin\opencode-custom.exe"
+```
+
+Ajoute `$HOME\.local\bin` à ton `PATH` si ce n'est pas fait, puis lance `opencode-custom` et tape `/connect` pour ajouter ton modèle.
+
+macOS, Linux, mises à jour et dépannage : [tuto complet](PARTAGE.md).
+
+---
+
 <p align="center">
   <a href="https://opencode.ai">
     <picture>
