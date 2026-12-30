@@ -33,9 +33,15 @@ const CHANNEL = await (async () => {
 const IS_PREVIEW = CHANNEL !== "latest"
 
 // The release workflow's plan job owns release versions; builds only read them.
-const VERSION = (() => {
+const VERSION = await (async () => {
   if (env.OPENCODE_VERSION) return env.OPENCODE_VERSION
   if (!IS_PREVIEW) throw new Error("OPENCODE_VERSION is required for latest-channel builds")
+  // Zen refuses free models to 0.x versions, so a local build reports the release it is based on. The build number
+  // keeps every build distinct, which makes clients replace an older background service.
+  if (CHANNEL === "local") {
+    const cli = await Bun.file(path.resolve(import.meta.dir, "../../cli/package.json")).json()
+    return `${cli.version}-custom.${previewBuildNumber()}`
+  }
   return `0.0.0-${CHANNEL}-${previewBuildNumber()}`
 })()
 
