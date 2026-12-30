@@ -17,30 +17,22 @@ Rouvre le terminal, puis :
 ```powershell
 git -c core.longpaths=true clone -c core.longpaths=true --depth 1 -b custom-providers https://github.com/truekiwwy/opencode.git opencode-custom
 cd opencode-custom
-bun install --frozen-lockfile
-cd packages\cli
-$env:OPENCODE_CHANNEL="local"
-bun run build --single --skip-install --skip-web-ui
-New-Item -ItemType Directory -Force "$HOME\.local\bin" | Out-Null
-Copy-Item dist\cli-windows-x64\bin\opencode.exe "$HOME\.local\bin\opencode-custom.exe"
+powershell -ExecutionPolicy Bypass -File .\install-custom.ps1
 ```
 
-Ajoute `$HOME\.local\bin` à ton `PATH` si ce n'est pas fait, puis lance `opencode-custom` et tape `/connect` pour ajouter ton modèle.
+Le script compile, **remplace l'opencode officiel** s'il est installé, installe cette version sous le nom `opencode` dans `$HOME\.local\bin` et ajoute ce dossier au `PATH`. Ouvre ensuite un nouveau terminal, lance `opencode` et tape `/connect` pour ajouter ton modèle.
 
-`opencode-custom --version` doit afficher un numéro comme `2.7.0-custom.<date>`. Si tu vois `0.0.0-...`, les modèles gratuits répondront « Update OpenCode to the latest version » : fais la mise à jour ci-dessous.
+La configuration est conservée. Les sessions et connexions de la version officielle restent sur le disque mais n'apparaissent pas dans cette version.
+
+`opencode --version` doit afficher un numéro comme `2.7.0-custom.<date>`. Si tu vois `0.0.0-...`, les modèles gratuits répondront « Update OpenCode to the latest version » : fais la mise à jour ci-dessous.
 
 ## Mettre à jour
 
-L'application ne se met pas à jour toute seule. Depuis le dossier `opencode-custom` :
+L'application ne se met pas à jour toute seule. Ferme opencode, puis depuis le dossier `opencode-custom` :
 
 ```powershell
-opencode-custom service stop
 git pull
-bun install --frozen-lockfile
-cd packages\cli
-$env:OPENCODE_CHANNEL="local"
-bun run build --single --skip-install --skip-web-ui
-Copy-Item dist\cli-windows-x64\bin\opencode.exe "$HOME\.local\bin\opencode-custom.exe"
+powershell -ExecutionPolicy Bypass -File .\install-custom.ps1
 ```
 
 macOS, Linux et dépannage : [tuto complet](PARTAGE.md).

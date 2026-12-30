@@ -31,6 +31,7 @@ Le fichier est `packages\cli\dist\cli-windows-x64\bin\opencode.exe` (environ 265
 
 - Il ne fonctionne que sous Windows x64 avec un processeur récent (AVX2).
 - Il n'est pas signé, donc Windows SmartScreen peut afficher un avertissement.
+- Ton ami doit désinstaller l'opencode officiel, puis placer le fichier sous le nom `opencode.exe` dans un dossier de son `PATH`.
 - Envoie son empreinte SHA-256 avec, pour que tes amis puissent comparer :
 
 ```powershell
@@ -78,70 +79,58 @@ cd opencode-custom
 bun install --frozen-lockfile
 ```
 
-### Compiler
+## 3. Compiler et installer
 
-Windows :
+Cette version **remplace l'opencode officiel** et s'installe sous le nom `opencode`. La configuration dans `~/.config/opencode` est conservée. Les sessions et connexions de la version officielle restent sur le disque mais n'apparaissent pas dans celle-ci.
+
+Windows, depuis le dossier `opencode-custom` :
 
 ```powershell
-cd packages\cli
-$env:OPENCODE_CHANNEL="local"
-bun run build --single --skip-install --skip-web-ui
+powershell -ExecutionPolicy Bypass -File .\install-custom.ps1
 ```
 
-macOS ou Linux :
+Le script compile, arrête le service, désinstalle la version officielle (npm, Bun, Scoop, script d'installation), copie l'exécutable dans `$HOME\.local\bin` et ajoute ce dossier au `PATH`. S'il signale un autre `opencode` restant (winget, Chocolatey...), désinstalle-le avec l'outil qui l'a installé.
+
+Pour un processeur ancien sans AVX2, ajoute `--baseline` à la fin de la commande.
+
+macOS ou Linux (désinstalle d'abord la version officielle avec l'outil qui l'a installée) :
 
 ```sh
 cd packages/cli
 OPENCODE_CHANNEL=local bun run build --single --skip-install --skip-web-ui
+mkdir -p ~/.local/bin && cp dist/cli-*/bin/opencode ~/.local/bin/opencode
+rm -f ~/.opencode/bin/opencode
 ```
 
-- `OPENCODE_CHANNEL=local` est important : il sépare les sessions et le service d'arrière-plan de ceux d'un opencode officiel, et désactive la mise à jour automatique, qui remplacerait sinon cette version.
-- La configuration dans `~/.config/opencode` reste partagée avec la version officielle.
+Le dossier `.local/bin` doit être dans le `PATH`.
+
+- `OPENCODE_CHANNEL=local` désactive la mise à jour automatique, qui remettrait sinon la version officielle. Le script Windows le fait déjà.
 - `--skip-web-ui` : l'interface web n'est pas incluse.
-- Pour un processeur ancien sans AVX2, ajoute `--baseline`. Le dossier de sortie finit alors par `-baseline` (`cli-windows-x64-baseline`) : adapte le chemin dans la section 3.
+- Seul Windows x64 a réellement été testé.
 
-Le résultat se trouve dans `packages/cli/dist/cli-<systeme>-<architecture>/bin/opencode` (`opencode.exe` sous Windows), par exemple `cli-windows-x64`, `cli-linux-x64` ou `cli-darwin-arm64`. Seul Windows x64 a réellement été testé.
-
-## 3. Installer sous le nom opencode-custom
-
-Ce nom évite le conflit avec un opencode officiel. Lance ces commandes depuis `packages/cli`.
-
-Windows :
-
-```powershell
-New-Item -ItemType Directory -Force "$HOME\.local\bin" | Out-Null
-Copy-Item dist\cli-windows-x64\bin\opencode.exe "$HOME\.local\bin\opencode-custom.exe"
-```
-
-macOS ou Linux :
+Ouvre un nouveau terminal et vérifie avec cette commande, qui doit afficher un numéro comme `2.7.0-custom.<date>` :
 
 ```sh
-mkdir -p ~/.local/bin && cp dist/cli-*/bin/opencode ~/.local/bin/opencode-custom
-```
-
-Le dossier `.local/bin` doit être dans le `PATH`. Vérifie avec cette commande, qui doit afficher un numéro comme `2.7.0-custom.<date>` :
-
-```sh
-opencode-custom --version
+opencode --version
 ```
 
 ## 4. Ajouter un modèle
 
 ```sh
-opencode-custom provider add http://127.0.0.1:8080 --name "Ma box"
-opencode-custom provider add --type ollama http://127.0.0.1:11434
+opencode provider add http://127.0.0.1:8080 --name "Ma box"
+opencode provider add --type ollama http://127.0.0.1:11434
 ```
 
 Si le serveur ne liste pas ses modèles ou n'indique pas la taille de son contexte :
 
 ```sh
-opencode-custom provider add <url> --model <id> --context 65536
+opencode provider add <url> --model <id> --context 65536
 ```
 
 Pour supprimer un fournisseur :
 
 ```sh
-opencode-custom provider remove ma-box
+opencode provider remove ma-box
 ```
 
 Dans l'interface, tu peux aussi taper `/connect` puis choisir "Custom URL or local server".
@@ -150,17 +139,13 @@ Prends un modèle avec au moins 48k de contexte, idéalement 64k : le prompt de 
 
 ## 5. Mettre à jour
 
-Toi, tu pousses de nouveaux commits. Tes amis arrêtent le service, récupèrent le code et recompilent. Sous Windows, l'exécutable ne peut pas être remplacé pendant qu'il tourne.
-
-Depuis le dossier `opencode-custom` :
+Toi, tu pousses de nouveaux commits. Tes amis ferment opencode, puis depuis le dossier `opencode-custom` :
 
 ```sh
-opencode-custom service stop
 git pull
-bun install --frozen-lockfile
 ```
 
-Ensuite, recompile (section 2) puis recopie l'exécutable (section 3).
+Sous Windows, relance le script de la section 3. Sous macOS ou Linux, lance `opencode service stop`, `bun install --frozen-lockfile`, puis les commandes de la section 3.
 
 ## 6. Dépannage
 
@@ -168,5 +153,5 @@ Ensuite, recompile (section 2) puis recopie l'exécutable (section 3).
 | --- | --- |
 | `This script requires bun@^1.4.4` | Installe la bonne version de Bun. |
 | `Filename too long` pendant le clone | Utilise la commande de clone avec `core.longpaths`. |
-| La copie de l'exécutable est refusée (fichier en cours d'utilisation) | Ferme opencode-custom et lance `opencode-custom service stop`. |
+| La copie de l'exécutable est refusée (fichier en cours d'utilisation) | Ferme opencode et lance `opencode service stop`. |
 | `No models found` | Vérifie que le serveur tourne et répond sur `/models`, ou passe `--model`. |
