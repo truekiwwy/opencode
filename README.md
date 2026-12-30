@@ -49,6 +49,24 @@ Copy-Item .\extras\auto-resume.ts "$HOME\.config\opencode\plugins"
 - Pour le fournisseur `api-reformboss-com` (ajouté avec `/connect` et l'URL `https://api.reformboss.com/v1`), un modèle qui échoue est remplacé par le suivant de la liste `CHAIN`, en haut du fichier.
 - Pour le désactiver, supprime le fichier copié. Relancer le script d'installation le recopie et écrase tes changements.
 
+## Fluidité
+
+Si l'interface saccade à la souris ou au clavier :
+
+1. Ferme les programmes qui chargent la carte graphique (fond d'écran animé comme Wallpaper Engine, partage d'écran), puis réessaie. Le terminal dessine avec elle.
+2. Ajoute ces réglages à `$HOME\.config\opencode\cli.json`, en les fusionnant avec ceux qui y sont déjà, puis rouvre opencode :
+
+```json
+{
+  "animations": false,
+  "debug": { "devtools": false },
+  "experimental": { "rich_media": false }
+}
+```
+
+- `devtools` : la barre de développement, affichée par défaut dans cette version.
+- `rich_media` : les vidéos dans le terminal, activées par défaut dans cette version. Une fois désactivé, les images ne s'affichent plus non plus dans la conversation.
+
 macOS, Linux et dépannage : [tuto complet](PARTAGE.md).
 
 ---
