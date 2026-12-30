@@ -35,6 +35,20 @@ git pull
 powershell -ExecutionPolicy Bypass -File .\install-custom.ps1
 ```
 
+## Reprise automatique
+
+`install-custom.ps1` installe aussi le plugin [`extras/auto-resume.ts`](extras/auto-resume.ts) dans `$HOME\.config\opencode\plugins`. Si tu as déjà cette version, il suffit de copier le fichier, sans recompiler :
+
+```powershell
+git pull
+New-Item -ItemType Directory -Force "$HOME\.config\opencode\plugins" | Out-Null
+Copy-Item .\extras\auto-resume.ts "$HOME\.config\opencode\plugins"
+```
+
+- Après une erreur du fournisseur, la session est relancée toute seule : après 10 s, puis en doublant jusqu'à 5 min, 100 fois au maximum. Ces relances consomment ton quota.
+- Pour le fournisseur `api-reformboss-com` (ajouté avec `/connect` et l'URL `https://api.reformboss.com/v1`), un modèle qui échoue est remplacé par le suivant de la liste `CHAIN`, en haut du fichier.
+- Pour le désactiver, supprime le fichier copié. Relancer le script d'installation le recopie et écrase tes changements.
+
 macOS, Linux et dépannage : [tuto complet](PARTAGE.md).
 
 ---

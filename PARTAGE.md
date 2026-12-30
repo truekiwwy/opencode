@@ -5,7 +5,8 @@ C'est une version modifiée d'[opencode](https://github.com/anomalyco/opencode),
 Elle ajoute :
 
 - les URL personnalisées et les serveurs locaux via `/connect` et `provider add` ;
-- la détection de llama-server.
+- la détection de llama-server ;
+- la [reprise automatique](README.md#reprise-automatique) après une erreur du fournisseur.
 
 ## 1. Partager le projet (toi)
 
@@ -100,6 +101,7 @@ cd packages/cli
 OPENCODE_CHANNEL=local bun run build --single --skip-install --skip-web-ui
 mkdir -p ~/.local/bin && cp dist/cli-*/bin/opencode ~/.local/bin/opencode
 rm -f ~/.opencode/bin/opencode
+mkdir -p ~/.config/opencode/plugins && cp ../../extras/auto-resume.ts ~/.config/opencode/plugins/
 ```
 
 Le dossier `.local/bin` doit être dans le `PATH`.
