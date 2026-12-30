@@ -13,8 +13,8 @@ import {
   TextPart,
   type Usage,
   type VideoAspectRatio,
-  type VideoModel,
-  type VideoStatus,
+  type Model as AIModel,
+  type JobStatus,
 } from "@opencode/ai/effect"
 import type {
   DecisionRequest,
@@ -157,7 +157,7 @@ export interface Interface {
    */
   readonly video: {
     readonly start: (input: VideoInput) => Effect.Effect<{ readonly id: string }, Error>
-    readonly status: (model: Model.Ref, id: string) => Effect.Effect<VideoStatus, Error>
+    readonly status: (model: Model.Ref, id: string) => Effect.Effect<JobStatus, Error>
     readonly result: (model: Model.Ref, id: string) => Effect.Effect<readonly VideoFile[], Error>
     /** Fails with `InvalidRequestError` when the provider has no way to cancel a job. */
     readonly cancel: (model: Model.Ref, id: string) => Effect.Effect<void, Error>
@@ -328,9 +328,11 @@ export const layer = Layer.effect(
       // URL results are downloaded so every image comes back inline, like the request's own files.
       // Materializing also detects the type of a downloaded image from its bytes when the URL didn't say.
       const outputs = yield* Effect.forEach(response.images, (asset) =>
-        ai.materialize(asset).pipe(
+        ai.media.materialize(asset).pipe(
           Effect.flatMap((image) =>
-            ai.base64(image).pipe(Effect.map((data) => ({ type: "image" as const, data, mime: image.mediaType }))),
+            ai.media
+              .base64(image)
+              .pipe(Effect.map((data) => ({ type: "image" as const, data, mime: image.mediaType }))),
           ),
           Effect.provideService(HttpClient.HttpClient, http),
           Effect.mapError((error) => providerError(input.model, error)),
@@ -348,8 +350,8 @@ export const layer = Layer.effect(
         .resolveDecision(input.model)
         .pipe(Effect.mapError((error) => resolutionError(input.model, "decision", error)))
       if (!model) return yield* missing(input.model, "decision")
-      const response = yield* ai.decision
-        .generate({
+      const response = yield* ai
+        .decide({
           model,
           input: input.input.map((part) =>
             part.type === "file"
@@ -567,7 +569,7 @@ export const layer = Layer.effect(
 
     const video = Effect.fnUntraced(function* <A, R>(
       ref: Model.Ref,
-      run: (model: VideoModel) => Effect.Effect<A, AIError, R>,
+      run: (model: AIModel<"video">) => Effect.Effect<A, AIError, R>,
     ) {
       const model = yield* resolver
         .resolveVideo(ref)
@@ -592,7 +594,7 @@ export const layer = Layer.effect(
           mime: file.mediaType,
           width: file.info?.width,
           height: file.info?.height,
-          stream: ai.chunks(file).pipe(
+          stream: ai.media.chunks(file).pipe(
             Stream.provideService(HttpClient.HttpClient, http),
             Stream.mapError((error) => providerError(ref, error)),
           ),
@@ -627,7 +629,7 @@ export const layer = Layer.effect(
                   "Timeout",
                   (_, error) => Effect.fail(error),
                   (_, error) =>
-                    error.isRetryable ? Effect.fail(error) : Effect.succeed<VideoStatus>({ status: "failed", error }),
+                    error.isRetryable ? Effect.fail(error) : Effect.succeed<JobStatus>({ status: "failed", error }),
                 ),
               ),
             ),
