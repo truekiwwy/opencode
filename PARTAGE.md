@@ -119,7 +119,7 @@ macOS ou Linux :
 mkdir -p ~/.local/bin && cp dist/cli-*/bin/opencode ~/.local/bin/opencode-custom
 ```
 
-Le dossier `.local/bin` doit être dans le `PATH`. Vérifie avec cette commande, qui doit afficher "local" :
+Le dossier `.local/bin` doit être dans le `PATH`. Vérifie avec cette commande, qui doit afficher un numéro comme `2.7.0-custom.<date>` :
 
 ```sh
 opencode-custom --version

@@ -2,7 +2,9 @@
 
 Version non officielle d'[opencode](https://github.com/anomalyco/opencode), avec les URL personnalisées et les serveurs de modèles locaux (Ollama, LM Studio, llama.cpp, vLLM) dans `/connect` et `opencode provider add`.
 
-## Installer et compiler (Windows, PowerShell)
+**Pour installer cette version, suis les étapes ci-dessous.** Les installateurs officiels plus bas dans cette page installent l'opencode officiel, pas celui-ci. Il n'y a pas d'exécutable à télécharger : on compile depuis les sources.
+
+## Installer (Windows, PowerShell)
 
 Il faut [Git](https://git-scm.com/downloads) et Bun 1.4.4 :
 
@@ -25,7 +27,23 @@ Copy-Item dist\cli-windows-x64\bin\opencode.exe "$HOME\.local\bin\opencode-custo
 
 Ajoute `$HOME\.local\bin` à ton `PATH` si ce n'est pas fait, puis lance `opencode-custom` et tape `/connect` pour ajouter ton modèle.
 
-macOS, Linux, mises à jour et dépannage : [tuto complet](PARTAGE.md).
+`opencode-custom --version` doit afficher un numéro comme `2.7.0-custom.<date>`. Si tu vois `0.0.0-...`, les modèles gratuits répondront « Update OpenCode to the latest version » : fais la mise à jour ci-dessous.
+
+## Mettre à jour
+
+L'application ne se met pas à jour toute seule. Depuis le dossier `opencode-custom` :
+
+```powershell
+opencode-custom service stop
+git pull
+bun install --frozen-lockfile
+cd packages\cli
+$env:OPENCODE_CHANNEL="local"
+bun run build --single --skip-install --skip-web-ui
+Copy-Item dist\cli-windows-x64\bin\opencode.exe "$HOME\.local\bin\opencode-custom.exe"
+```
+
+macOS, Linux et dépannage : [tuto complet](PARTAGE.md).
 
 ---
 
