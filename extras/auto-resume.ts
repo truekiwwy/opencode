@@ -1,114 +1,95 @@
-// Keeps sessions working without the user typing "continue", and routes away from reformboss models that fail.
-const PROVIDER = "api-reformboss-com"
-// Smartest first; edit this list to change the routing order. The iishko-* entries are the gateway's own routers.
-const CHAIN = [
-  "gpt-6.3-astra",
-  "gpt-6.2-sol",
-  "claude-opus-5-5",
-  "grok-4.7",
-  "gemini-4-neon",
-  "gemini-4-hydrogen",
-  "glm-5.4",
-  "iishko-pro",
-  "iishko-auto",
-]
-const STATUS_URL = "https://reformboss.com/webapp/status.json"
-const SWITCH_EVERY = 3
-const COOLDOWN_MS = 10 * 60_000
-const RESUME_DELAY_MS = 10_000
-const RESUME_DELAY_MAX_MS = 5 * 60_000
-// About eight hours at the longest delay, so a dead key or a broken session cannot loop forever.
-const MAX_RESUMES = 100
-// Another attempt cannot fix these.
-const FATAL = new Set([
-  "provider.auth",
-  "provider.quota",
-  "provider.free-limit",
-  "provider.go-access",
-  "provider.go-active",
-  "provider.content-filter",
-  "permission.rejected",
+// Keeps sessions working on their own model after a provider failure, with as few requests as possible.
+// A failed request is retried in place up to 4 times, then the session is resumed with one request at a time.
+const MAX_ATTEMPTS = 5
+const RETRY_DELAY_MS = 5_000
+const RATE_LIMIT_DELAY_MS = 15_000
+// opencode cuts longer provider-requested waits down to this, which would send a request known to be refused.
+const RETRY_AFTER_MAX_MS = 15 * 60_000
+// 20 resumes cover about eight hours.
+const MAX_RESUMES = 20
+const RESUME_DELAY_MS = 60_000
+const RESUME_DELAY_MAX_MS = 30 * 60_000
+// setTimeout fires at once when the delay overflows, so an absurd retry-after needs a bound.
+const RESUME_AFTER_MAX_MS = 24 * 60 * 60_000
+// Only failures that the same request can survive later. Quota, auth or invalid requests would just burn requests.
+const TRANSIENT = new Set([
+  "provider.internal",
+  "provider.invalid-output",
+  "provider.rate-limit",
+  "provider.timeout",
+  "provider.transport",
+  "provider.unknown",
 ])
 const PROMPT =
   "Your previous response was cut off by a provider error. Continue exactly where you left off and do not redo work that already succeeded."
+const QUOTA_PROVIDER = "api-reformboss-com"
+// The gateway limits requests, and every model reply that calls tools costs one more.
+const BATCHING = `# Request quota
+
+Every reply you send costs one request from a small quota, however many tool calls it contains. Finish the task in as few replies as possible, without skipping any work or checks:
+- Before calling a tool, list everything you will need next, then make all of those calls in the same reply: every file to read, every search, every independent edit.
+- When commands depend on each other, run them in one shell call that stops at the first failure.
+- Run the tests, linter and build together once the edits are done, not after each edit.
+- Do not read again what is already in the conversation, and do not send a reply only to announce the next step.
+- A subagent spends its own requests: start one only when the user or their instructions ask for it.`
 
 export default {
   id: "local.auto-resume",
   async setup(ctx) {
-    const down = new Map<string, number>()
+    // Consecutive resumes without an answer from the model.
     const resumes = new Map<string, number>()
     const timers = new Map<string, ReturnType<typeof setTimeout>>()
     const events = new AbortController()
-
-    const isDown = (id: string) => (down.get(id) ?? 0) > Date.now()
-
-    const catalog = async () =>
-      new Set((await ctx.model.list()).data.filter((m) => m.providerID === PROVIDER).map((m) => m.id))
-
-    // The gateway's own health page. It lags behind real failures, so it only narrows the choice.
-    const reportedDown = async () => {
-      try {
-        const status = await (await fetch(STATUS_URL, { signal: AbortSignal.timeout(3_000) })).json()
-        return new Set<string>(status.models.filter((m) => m.uptime_24h < 90).map((m) => m.id))
-      } catch (error) {
-        console.warn("auto-resume: gateway status unavailable", error)
-        return new Set<string>()
-      }
-    }
-
-    const fallback = async () => {
-      const [available, reported] = await Promise.all([catalog(), reportedDown()])
-      return CHAIN.find((id) => available.has(id) && !isDown(id) && !reported.has(id))
-    }
 
     const cancel = (sessionID: string) => {
       clearTimeout(timers.get(sessionID))
       timers.delete(sessionID)
     }
 
-    await ctx.session.hook("experimental.model.resolve", async (event) => {
-      if (event.model.providerID !== PROVIDER || !isDown(event.model.id)) return
-      const id = await fallback()
-      // Variants differ between models, so the substitute runs with its default one.
-      if (id) event.model = { providerID: PROVIDER, id }
+    await ctx.session.hook("context", (event) => {
+      if (event.model.providerID === QUOTA_PROVIDER) event.system.push({ type: "text", text: BATCHING })
     })
 
-    await ctx.session.hook("retry", async (event) => {
-      if (event.model.providerID !== PROVIDER || FATAL.has(event.error.type)) return
-      const unusable = !event.decision.retry && /model/i.test(event.error.message)
-      if (!unusable && (!event.decision.retry || event.attempt % SWITCH_EVERY !== 0)) return
-      down.set(event.model.id, Date.now() + COOLDOWN_MS)
-      const next = await fallback()
-      if (!next) return
-      console.warn(`auto-resume: ${event.model.id} failed (${event.error.message}), switching to ${next}`)
-      event.decision = { retry: true, delay: 1_000 }
+    await ctx.session.hook("retry", (event) => {
+      // No delay means a provider plugin already fixed the cause, for example by renewing the credential.
+      if (!event.decision.retry || event.decision.delay === 0) return
+      // Without a network path nothing reaches the provider, so opencode's own hour of retries costs no request.
+      if (event.error.message.startsWith("Can't reach ")) return
+      if (
+        event.attempt > MAX_ATTEMPTS ||
+        resumes.has(event.sessionID) ||
+        (event.error.retryAfterMs ?? 0) > RETRY_AFTER_MAX_MS
+      ) {
+        event.decision = { retry: false }
+        return
+      }
+      const base = event.error.type === "provider.rate-limit" ? RATE_LIMIT_DELAY_MS : RETRY_DELAY_MS
+      // The first retry is attempt 2.
+      event.decision = { retry: true, delay: Math.max(event.decision.delay, base * 2 ** (event.attempt - 2)) }
     })
 
     const resume = async (sessionID: string) => {
       timers.delete(sessionID)
-      const session = await ctx.session.get({ sessionID })
-      // A model that left the catalog fails before any hook runs, so the Session itself has to move.
-      if (session.model?.providerID === PROVIDER && !(await catalog()).has(session.model.id)) {
-        const id = await fallback()
-        if (id) await ctx.session.switchModel({ sessionID, model: { providerID: PROVIDER, id } })
-      }
       await ctx.session.synthetic({ sessionID, text: PROMPT, description: "Auto-resume after a provider error" })
     }
 
-    const onFailure = async (sessionID: string, type: string) => {
-      if (FATAL.has(type)) return
+    const onFailure = async (sessionID: string, error: { type: string; retryAfterMs?: number }) => {
+      cancel(sessionID)
+      const count = resumes.get(sessionID) ?? 0
+      if (!TRANSIENT.has(error.type) || count >= MAX_RESUMES) {
+        resumes.delete(sessionID)
+        return
+      }
       const session = await ctx.session.get({ sessionID })
       // Every Location runs its own copy of this plugin, and a failed subagent already reports to its parent.
       if (session.parentID || session.location.directory !== ctx.location.directory) return
-      const count = resumes.get(sessionID) ?? 0
-      if (count >= MAX_RESUMES) return
       resumes.set(sessionID, count + 1)
-      cancel(sessionID)
+      const backoff = Math.min(RESUME_DELAY_MS * 2 ** count, RESUME_DELAY_MAX_MS)
       timers.set(
         sessionID,
         setTimeout(
-          () => resume(sessionID).catch((error) => console.error("auto-resume: could not resume", error)),
-          Math.min(RESUME_DELAY_MS * 2 ** count, RESUME_DELAY_MAX_MS),
+          () => resume(sessionID).catch((cause) => console.error("auto-resume: could not resume", cause)),
+          Math.min(Math.max(backoff, error.retryAfterMs ?? 0), RESUME_AFTER_MAX_MS),
         ),
       )
     }
@@ -117,20 +98,23 @@ export default {
       for await (const event of ctx.event.subscribe({
         types: [
           "session.execution.started",
-          "session.execution.succeeded",
           "session.execution.failed",
           "session.execution.interrupted",
+          "session.step.ended",
         ],
         signal: events.signal,
       })) {
         const sessionID = event.data.sessionID
         if (event.type === "session.execution.failed") {
-          await onFailure(sessionID, event.data.error.type)
+          // One unreadable session must not stop the others from being resumed.
+          await onFailure(sessionID, event.data.error).catch((cause) =>
+            console.error("auto-resume: could not schedule a resume", cause),
+          )
           continue
         }
-        // The user acted or the work finished, so a pending resume is stale.
+        // A start while a resume is still pending comes from the user, so the count restarts with their request.
+        if (event.type !== "session.execution.started" || timers.has(sessionID)) resumes.delete(sessionID)
         cancel(sessionID)
-        if (event.type !== "session.execution.started") resumes.delete(sessionID)
       }
     }
     watch().catch((error) => {

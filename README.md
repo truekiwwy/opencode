@@ -45,8 +45,11 @@ New-Item -ItemType Directory -Force "$HOME\.config\opencode\plugins" | Out-Null
 Copy-Item .\extras\auto-resume.ts "$HOME\.config\opencode\plugins"
 ```
 
-- Après une erreur du fournisseur, la session est relancée toute seule : après 10 s, puis en doublant jusqu'à 5 min, 100 fois au maximum. Ces relances consomment ton quota.
-- Pour le fournisseur `api-reformboss-com` (ajouté avec `/connect` et l'URL `https://api.reformboss.com/v1`), un modèle qui échoue est remplacé par le suivant de la liste `CHAIN`, en haut du fichier.
+- Quand l'API plante (erreur serveur, coupure, erreur 429), la même requête est renvoyée au même modèle, 4 fois au maximum : après 5, 10, 20 puis 40 s, ou 15, 30, 60 puis 120 s pour une erreur 429. Le modèle n'est jamais changé.
+- Si l'API ne répond toujours pas, la session est relancée toute seule après 1 min, puis en doublant jusqu'à 30 min, 20 fois au maximum (environ 8 h). Chaque relance n'envoie qu'une requête, et le compteur repart à zéro dès que le modèle répond. Si l'API indique un délai d'attente plus long, il est respecté.
+- Les erreurs qu'une relance ne corrige pas (quota épuisé, clé refusée, requête invalide) arrêtent la session tout de suite, sans consommer d'autre requête.
+- Pour le fournisseur `api-reformboss-com` (ajouté avec `/connect` et l'URL `https://api.reformboss.com/v1`), le plugin demande aussi au modèle de regrouper ses appels d'outils pour économiser les requêtes.
+- Pour que les titres de session ne consomment pas non plus de requête, ajoute `"agents": { "title": { "model": "opencode/deepseek-v4.1-flash-free" } }` à `$HOME\.config\opencode\opencode.json`. Ton premier message est alors envoyé à ce modèle gratuit.
 - Pour le désactiver, supprime le fichier copié. Relancer le script d'installation le recopie et écrase tes changements.
 
 ## Fluidité

@@ -34,7 +34,7 @@ Remove-Item "$HOME\.opencode\bin\opencode*", "$bin\opencode-custom.exe" -ErrorAc
 New-Item -ItemType Directory -Force $bin | Out-Null
 Copy-Item $built.FullName $target -Force
 
-# Auto-resume and reformboss fallback plugin, loaded by opencode from the global config.
+# Auto-resume plugin, loaded by opencode from the global config.
 $plugins = "$HOME\.config\opencode\plugins"
 New-Item -ItemType Directory -Force $plugins | Out-Null
 Copy-Item "$PSScriptRoot\extras\auto-resume.ts" $plugins -Force
