@@ -21,7 +21,8 @@ export const registry = {
     "Offer a model's faster and slower service tiers (fast, flex…) as speeds of that model: one entry in the model picker with a speed selector, instead of a separate entry per tier such as gpt-5.5-fast.",
   tool_updates:
     "Send mid-conversation tool additions, removals and replacements in place on models that support them, keeping the prompt cache intact.",
-  full_codemode: "Enable the full Code Mode work in progress.",
+  full_codemode:
+    "Enable the full Code Mode work in progress. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=full_codemode or experimental.full_codemode: true.",
   codemode_repl:
     "Keep Code Mode top-level declarations alive across execute calls within a session, persisted to SQLite with lazy unloading of cold bindings. Requires full_codemode.",
   codemode_agents:
@@ -53,7 +54,8 @@ export type Key = keyof typeof registry
 /** Flags the server reports to clients at `GET /api/experimental/flag`, so they can adapt their UI. */
 export const ui: readonly Key[] = ["full_codemode", "mcp_apps", "sidebar_multi_select", "side_threads"]
 
-export const optInOnly: ReadonlySet<Key> = new Set(["todo", "model_speeds"])
+// This fork installs local-channel builds, where full_codemode would leave GPT models with only the execute tool.
+export const optInOnly: ReadonlySet<Key> = new Set(["todo", "model_speeds", "full_codemode"])
 
 /** Flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say. */
 export const localOnly: ReadonlySet<Key> = new Set()

@@ -35,6 +35,7 @@ const every = (state: Flag.State): Record<Flag.Key, Flag.State> => ({
   ...Record.map(ConfigFlag.registry, () => state),
   todo: { enabled: false, source: "default" },
   model_speeds: { enabled: false, source: "default" },
+  full_codemode: { enabled: false, source: "default" },
 })
 
 describe("Flag.resolve", () => {
@@ -47,7 +48,7 @@ describe("Flag.resolve", () => {
     expect(Flag.resolve({ entries: [], channel })).toEqual(every({ enabled, source: "default" }))
   })
 
-  test.each(["todo", "model_speeds"] as const)(
+  test.each(["todo", "model_speeds", "full_codemode"] as const)(
     "%s is opt-in only: on only when named in OPENCODE_FLAGS or experimental.%s",
     (key) => {
       expect(Flag.resolve({ entries: [], channel: "dev", overrides: "all" })[key]).toEqual({
@@ -65,7 +66,7 @@ describe("Flag.resolve", () => {
     },
   )
 
-  test.each(["full_codemode", "codemode_repl", "sqlite_fts", "mcp_apps", "codemode_agents"] as const)(
+  test.each(["codemode_repl", "sqlite_fts", "mcp_apps", "codemode_agents"] as const)(
     "%s defaults to on in local and dev builds, off in releases, and follows overrides and wildcards",
     (key) => {
       expect(Flag.resolve({ entries: [], channel: "local" })[key]).toEqual({
